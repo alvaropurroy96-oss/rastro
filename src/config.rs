@@ -1,6 +1,9 @@
 use crate::parser::IpPattern;
 use serde::Deserialize;
-use std::{collections::HashSet, num::NonZeroUsize};
+use std::{
+    collections::HashSet,
+    num::{NonZeroU32, NonZeroUsize},
+};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,6 +20,7 @@ pub struct Rule {
     pub severity: Severity,
     pub pattern: IpPattern,
     pub threshold: NonZeroUsize,
+    pub window_seconds: Option<NonZeroU32>,
     pub action: Action,
 }
 

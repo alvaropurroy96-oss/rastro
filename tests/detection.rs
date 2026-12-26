@@ -36,6 +36,7 @@ fn default_rule_alerts_at_five_and_only_simulates() {
     let out = success(&["--file", "examples/auth.txt"], "S\n");
     assert_eq!(out.matches("[!] ALERTA").count(), 1);
     assert!(out.contains("Intentos  : 5 (umbral: 5)"));
+    assert!(out.contains("Ventana   : 60 s"));
     assert!(out.contains("[s/N]"));
     assert!(out.contains("[SIMULACIÓN] Ejecutando: sudo iptables -A INPUT -s 192.0.2.17 -j DROP"));
     assert!(!out.contains("192.0.2.19"));
@@ -91,4 +92,22 @@ fn errors_do_not_report_a_clean_scan() {
         assert!(output.stdout.is_empty());
         assert!(!output.stderr.is_empty());
     }
+}
+
+#[test]
+fn five_attempts_over_seventy_seconds_do_not_trigger_the_default_rule() {
+    let out = success(&["--file", "tests/spread.txt"], "");
+    assert!(out.contains("[OK]"));
+    assert!(!out.contains("[s/N]"));
+    let out = success(&["-f", "tests/spread.txt", "--umbral", "4"], "n\n");
+    assert!(out.contains("Intentos  : 4 (umbral: 4)"));
+    assert!(out.contains("Ventana   : 60 s"));
+}
+
+#[test]
+fn invalid_timestamps_never_produce_a_clean_report() {
+    let output = run(&["--file", "tests/undated.txt", "-u", "1"], "");
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Análisis parcial: 1"));
+    assert!(output.stdout.is_empty());
 }

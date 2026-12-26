@@ -22,6 +22,9 @@ impl fmt::Display for Alert<'_> {
             self.rule.name, self.rule.id
         )?;
         writeln!(f, "    IP origen : {}", self.ip)?;
+        if let Some(seconds) = self.rule.window_seconds {
+            writeln!(f, "    Ventana   : {seconds} s (máximo por IP)")?;
+        }
         write!(
             f,
             "    Intentos  : {} (umbral: {})",

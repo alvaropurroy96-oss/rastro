@@ -4,6 +4,7 @@ mod config;
 mod engine;
 mod parser;
 mod response;
+mod timestamp;
 
 use clap::Parser;
 use cli::Args;
@@ -34,9 +35,14 @@ fn run(args: Args) -> Result<(), String> {
 
     let file = File::open(&args.file)
         .map_err(|e| format!("no se pudo abrir {}: {e}", args.file.display()))?;
-    let alerts = engine::analyze(BufReader::new(file), &rules)
+    let scan = engine::analyze(BufReader::new(file), &rules)
         .map_err(|e| format!("no se pudo analizar {}: {e}", args.file.display()))?;
-    if alerts.is_empty() {
+    if scan.skipped_lines > 0 {
+        eprintln!(
+            "[AVISO] Análisis parcial: {} línea(s) coincidentes sin fecha válida se omitieron en las reglas temporales.",
+            scan.skipped_lines
+        );
+    } else if scan.alerts.is_empty() {
         if let [rule] = rules.as_slice() {
             println!(
                 "[OK] No se detectaron IPs que alcanzaran el umbral ({}).",
@@ -48,7 +54,7 @@ fn run(args: Args) -> Result<(), String> {
     }
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    for alert in alerts {
+    for alert in scan.alerts {
         response::simulate(&alert, &mut input, &mut output)
             .map_err(|e| format!("falló la interacción con la terminal: {e}"))?;
     }

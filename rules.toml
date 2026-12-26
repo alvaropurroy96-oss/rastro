@@ -1,0 +1,10 @@
+# Una coincidencia por línea y por regla. El grupo «ip» debe capturar una IPv4.
+# En v0.2 el umbral se aplica al archivo completo, sin ventana temporal.
+[[rules]]
+id = "ssh_bruteforce"
+name = "Posible fuerza bruta SSH"
+enabled = true
+severity = "critical"
+pattern = 'Failed password for (?:invalid user )?\S+ from (?P<ip>\S+)'
+threshold = 5
+action = "block_ip"

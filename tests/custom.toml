@@ -1,0 +1,8 @@
+[[rules]]
+id = "custom"
+name = "Acceso de prueba"
+enabled = true
+severity = "medium"
+pattern = 'Accepted password for \S+ from (?P<ip>\S+)'
+threshold = 1
+action = "block_ip"

@@ -8,7 +8,7 @@ const CUSTOM: &str = include_str!("../tests/custom.toml");
 fn aggregates_the_whole_file_by_ip() {
     let rules = parse_rules(&SSH.replace("window_seconds = 60", ""), None).unwrap();
     let log = "Failed password for root from 192.0.2.1 port 22 ssh2\r\n".repeat(48)
-        + &"Failed password for invalid user demo from 192.0.2.2\n".repeat(4);
+        + &"Failed password for invalid user demo from 192.0.2.2 port 22 ssh2\n".repeat(4);
     let alerts = analyze(log.as_bytes(), &rules).unwrap().alerts;
     assert_eq!(alerts.len(), 1);
     assert_eq!(alerts[0].count, 48);
@@ -45,7 +45,7 @@ fn ignores_non_ipv4_tokens_and_unrelated_lines() {
 
 #[test]
 fn rules_have_independent_counters_and_can_be_disabled() {
-    let log = b"Jan 10 00:00:00 Failed password for root from 192.0.2.1\nAccepted password for root from 192.0.2.1";
+    let log = b"Jan 10 00:00:00 Failed password for root from 192.0.2.1 port 22 ssh2\nAccepted password for root from 192.0.2.1";
     let source = format!("{SSH}\n{CUSTOM}");
     let rules = parse_rules(&source, NonZeroUsize::new(2)).unwrap();
     assert!(analyze(&log[..], &rules).unwrap().alerts.is_empty());
@@ -79,14 +79,50 @@ fn rejects_ambiguous_or_unsafe_configuration() {
     }
 }
 
+fn assert_ssh_alert(log: &[u8], ip: [u8; 4], count: usize) {
+    let rules = parse_rules(include_str!("../rules.toml"), None).unwrap();
+    let scan = analyze(log, &rules).unwrap();
+    assert_eq!(scan.skipped_lines, 0);
+    assert_eq!(scan.alerts.len(), 1);
+    let alert = &scan.alerts[0];
+    assert_eq!(alert.rule.id, "ssh_bruteforce");
+    assert_eq!(alert.subject, crate::parser::Subject::Ip(ip.into()));
+    assert_eq!(alert.count, count);
+}
+
 #[test]
-fn invalid_input_does_not_produce_partial_alerts() {
-    let rules = parse_rules(SSH, NonZeroUsize::new(1)).unwrap();
-    let log = b"Failed password for root from 192.0.2.2\n\xff";
-    assert_eq!(
-        analyze(&log[..], &rules).unwrap_err().kind(),
-        ErrorKind::InvalidData
+fn ssh_uses_the_real_ip_after_a_spoofed_username() {
+    let log = "Mar  6 06:31:33 demo sshd[1]: Failed password for invalid user x from 10.0.0.1 from 203.0.113.5 port 42000 ssh2\n".repeat(5);
+    assert_ssh_alert(log.as_bytes(), [203, 0, 113, 5], 5);
+}
+
+#[test]
+fn ssh_accepts_spaces_in_the_username() {
+    let log =
+        "Mar  6 06:31:33 demo sshd[1]: Failed password for a b from 192.0.2.17 port 42000 ssh2\r\n"
+            .repeat(5);
+    assert_ssh_alert(log.as_bytes(), [192, 0, 2, 17], 5);
+}
+
+#[test]
+fn ssh_keeps_events_before_and_after_invalid_utf8() {
+    let valid =
+        b"Mar  6 06:31:33 demo sshd[1]: Failed password for root from 192.0.2.17 port 42000 ssh2";
+    let mut log = Vec::new();
+    for _ in 0..2 {
+        log.extend_from_slice(valid);
+        log.extend_from_slice(b"\r\n");
+    }
+    log.extend_from_slice(b"\xff\xfe\n");
+    for _ in 0..3 {
+        log.extend_from_slice(valid);
+        log.push(b'\n');
+    }
+    // La última línea no tiene salto final y contiene bytes inválidos en el usuario.
+    log.extend_from_slice(
+        b"Mar  6 06:31:34 demo sshd[2]: Failed password for x\xff from 192.0.2.17 port 42001 ssh2",
     );
+    assert_ssh_alert(&log, [192, 0, 2, 17], 6);
 }
 
 fn failed(stamp: &str, host: u8) -> String {

@@ -55,15 +55,20 @@ pub fn analyze<'a>(mut reader: impl BufRead, rules: &'a [Rule]) -> io::Result<Sc
     let mut counts: Vec<_> = rules.iter().map(|_| BTreeMap::new()).collect();
     let mut clock = Clock::default();
     let mut skipped_lines = 0;
-    let mut line = String::new();
+    let mut buf = Vec::new();
     let mut line_number = 0usize;
     loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 {
+        buf.clear();
+        if reader.read_until(b'\n', &mut buf)? == 0 {
             break;
         }
         line_number += 1;
-        let text = line.trim_end_matches(['\r', '\n']);
+        let bytes = buf
+            .strip_suffix(b"\r\n")
+            .or_else(|| buf.strip_suffix(b"\n"))
+            .unwrap_or(&buf);
+        let line = String::from_utf8_lossy(bytes);
+        let text = line.as_ref();
         // Leer la fecha una sola vez, y solo si coincide una regla temporal.
         let mut timestamp = None;
         let message = LazyCell::new(|| syslog(text));

@@ -1,0 +1,8 @@
+Mar  6 06:30:00 lab-a sudo[101]: pam_unix(sudo:auth): authentication failure; logname=ana uid=1001 euid=0 tty=/dev/pts/0 ruser=ana rhost=  user=ana
+Mar  6 06:30:12 lab-a sudo[102]: pam_unix(sudo:auth): authentication failure; logname=ana uid=1001 euid=0 tty=/dev/pts/0 ruser=ana rhost=  user=ana
+Mar  6 06:30:34 lab-a sudo[103]: pam_unix(sudo:auth): authentication failure; logname=ana uid=1001 euid=0 tty=/dev/pts/0 ruser=ana rhost=  user=ana
+Mar  6 06:31:02 lab-b sudo: invitado : user NOT in sudoers ; TTY=pts/1 ; PWD=/tmp ; USER=root ; COMMAND=/usr/bin/id
+Mar  6 06:31:14 lab-b sudo: admin : TTY=pts/2 ; PWD=/tmp ; USER=root ; COMMAND=/usr/bin/passwd demo
+Mar  6 06:31:15 lab-b sudo: pam_unix(sudo:session): session opened for user root(uid=0) by admin(uid=1000)
+Mar  6 06:32:11 lab-b sudo: admin : TTY=pts/2 ; PWD=/tmp ; USER=root ; COMMAND=/usr/sbin/visudo
+Mar  6 06:32:40 lab-b inotifywait[104]: /etc/ MOVED_TO sudoers

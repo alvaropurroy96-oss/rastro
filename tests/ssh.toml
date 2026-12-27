@@ -1,0 +1,11 @@
+# Una coincidencia por línea y por regla. El grupo «ip» debe capturar una IPv4.
+# Ventana móvil por IP. Omite window_seconds para contar el archivo completo.
+[[rules]]
+id = "ssh_bruteforce"
+name = "Posible fuerza bruta SSH"
+enabled = true
+severity = "critical"
+pattern = 'Failed password for (?:invalid user )?\S+ from (?P<ip>\S+)'
+threshold = 5
+window_seconds = 60
+action = "block_ip"

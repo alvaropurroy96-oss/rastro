@@ -111,3 +111,24 @@ fn invalid_timestamps_never_produce_a_clean_report() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("Análisis parcial: 1"));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn sudo_example_only_simulates_fixed_review_commands() {
+    let out = success(&["--file", "examples/sudo.txt"], "s\nn\nn\ns\nn\n");
+    assert!(out.contains("[sudo_auth_failures]"));
+    assert!(out.contains("Usuario   : ana"));
+    assert!(out.contains("Equipo    : lab-a"));
+    assert!(out.contains("[sudo_denied]"));
+    assert!(out.contains("[sudo_sensitive_command]"));
+    assert!(out.contains("[sudo_root_session]"));
+    assert!(out.contains("[sudoers_edit]"));
+    assert!(out.contains("[sudoers_change]"));
+    assert_eq!(out.matches("[s/N]").count(), 5);
+    assert_eq!(out.matches("[SIMULACIÓN]").count(), 2);
+    assert!(
+        out.contains("[SIMULACIÓN] Ejecutando: sudo journalctl --no-pager -t sudo -t sudoedit")
+    );
+    assert!(out.contains("[SIMULACIÓN] Ejecutando: sudo visudo -c"));
+    assert!(!out.contains("iptables"));
+    assert!(!out.contains("passwd demo"));
+}

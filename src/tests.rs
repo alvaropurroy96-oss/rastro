@@ -1,7 +1,7 @@
 use crate::{config::parse_rules, engine::analyze};
 use std::{io::ErrorKind, num::NonZeroUsize};
 
-const SSH: &str = include_str!("../rules.toml");
+const SSH: &str = include_str!("../tests/ssh.toml");
 const CUSTOM: &str = include_str!("../tests/custom.toml");
 
 #[test]
@@ -12,7 +12,10 @@ fn aggregates_the_whole_file_by_ip() {
     let alerts = analyze(log.as_bytes(), &rules).unwrap().alerts;
     assert_eq!(alerts.len(), 1);
     assert_eq!(alerts[0].count, 48);
-    assert_eq!(alerts[0].ip.octets(), [192, 0, 2, 1]);
+    assert_eq!(
+        alerts[0].subject,
+        crate::parser::Subject::Ip([192, 0, 2, 1].into())
+    );
 }
 
 #[test]
@@ -137,7 +140,10 @@ fn independent_windows_per_ip_and_rule() {
     let scan = analyze(log.as_bytes(), &rules).unwrap();
     assert_eq!(scan.alerts.len(), 1);
     assert_eq!(scan.alerts[0].rule.id, "ssh_bruteforce");
-    assert_eq!(scan.alerts[0].ip.octets(), [192, 0, 2, 1]);
+    assert_eq!(
+        scan.alerts[0].subject,
+        crate::parser::Subject::Ip([192, 0, 2, 1].into())
+    );
     assert_eq!(scan.alerts[0].count, 5);
 }
 

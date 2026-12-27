@@ -44,12 +44,9 @@ fn run(args: Args) -> Result<(), String> {
         );
     } else if scan.alerts.is_empty() {
         if let [rule] = rules.as_slice() {
-            println!(
-                "[OK] No se detectaron IPs que alcanzaran el umbral ({}).",
-                rule.threshold
-            );
+            println!("[OK] Ningún grupo alcanzó el umbral ({}).", rule.threshold);
         } else {
-            println!("[OK] Ninguna IP alcanzó el umbral de su regla.");
+            println!("[OK] Ningún grupo alcanzó el umbral de su regla.");
         }
     }
     let mut input = io::stdin().lock();
@@ -61,5 +58,7 @@ fn run(args: Args) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
+mod sudo_tests;
 #[cfg(test)]
 mod tests;

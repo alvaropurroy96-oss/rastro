@@ -1,6 +1,12 @@
-use crate::{alert::Alert, config::Rule, timestamp::Clock};
+use crate::{
+    alert::Alert,
+    config::Rule,
+    parser::{Source, syslog},
+    timestamp::Clock,
+};
 use chrono::TimeDelta;
 use std::{
+    cell::LazyCell,
     collections::{BTreeMap, VecDeque},
     io::{self, BufRead},
 };
@@ -11,7 +17,7 @@ pub struct Scan<'a> {
     pub skipped_lines: usize,
 }
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 struct Counter {
     // Agrupar marcas iguales reduce la memoria en ráfagas de muchos intentos.
     recent: VecDeque<(TimeDelta, usize)>,
@@ -24,7 +30,7 @@ impl Counter {
         if self.recent.back().is_some_and(|&(last, _)| last > now) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "fechas fuera de orden para la misma regla e IP",
+                "fechas fuera de orden para la misma regla y grupo",
             ));
         }
         // La ventana móvil es (ahora - duración, ahora].
@@ -46,7 +52,7 @@ impl Counter {
 }
 
 pub fn analyze<'a>(mut reader: impl BufRead, rules: &'a [Rule]) -> io::Result<Scan<'a>> {
-    let mut counts = vec![BTreeMap::new(); rules.len()];
+    let mut counts: Vec<_> = rules.iter().map(|_| BTreeMap::new()).collect();
     let mut clock = Clock::default();
     let mut skipped_lines = 0;
     let mut line = String::new();
@@ -60,21 +66,31 @@ pub fn analyze<'a>(mut reader: impl BufRead, rules: &'a [Rule]) -> io::Result<Sc
         let text = line.trim_end_matches(['\r', '\n']);
         // Leer la fecha una sola vez, y solo si coincide una regla temporal.
         let mut timestamp = None;
+        let message = LazyCell::new(|| syslog(text));
         let at_line = |e: io::Error| io::Error::new(e.kind(), format!("línea {line_number}: {e}"));
-        for (rule, by_ip) in rules.iter().zip(&mut counts) {
-            let Some(ip) = rule.pattern.extract(text) else {
+        for (rule, groups) in rules.iter().zip(&mut counts) {
+            let (body, host) = match rule.source {
+                Source::Line => (text, None),
+                source => {
+                    let Some(msg) = message.as_ref().filter(|msg| msg.source == source) else {
+                        continue;
+                    };
+                    (msg.body, Some(msg.host))
+                }
+            };
+            let Some(subject) = rule.pattern.extract(body, rule.group_by, host) else {
                 continue;
             };
             let Some(window) = rule.window_seconds else {
-                by_ip.entry(ip).or_insert_with(Counter::default).peak += 1;
+                groups.entry(subject).or_insert_with(Counter::default).peak += 1;
                 continue;
             };
             if timestamp.is_none() {
                 timestamp = Some(clock.parse(text).map_err(at_line)?);
             }
             if let Some(Some(now)) = timestamp {
-                by_ip
-                    .entry(ip)
+                groups
+                    .entry(subject)
                     .or_default()
                     .record(now, TimeDelta::seconds(window.get().into()))
                     .map_err(at_line)?;
@@ -86,12 +102,12 @@ pub fn analyze<'a>(mut reader: impl BufRead, rules: &'a [Rule]) -> io::Result<Sc
     }
 
     let mut alerts = Vec::new();
-    for (rule, by_ip) in rules.iter().zip(counts) {
-        for (ip, counter) in by_ip {
+    for (rule, groups) in rules.iter().zip(counts) {
+        for (subject, counter) in groups {
             if counter.peak >= rule.threshold.get() {
                 alerts.push(Alert {
                     rule,
-                    ip,
+                    subject,
                     count: counter.peak,
                 });
             }

@@ -1,4 +1,4 @@
-use crate::parser::IpPattern;
+use crate::parser::{GroupBy, Pattern, Source};
 use serde::Deserialize;
 use std::{
     collections::HashSet,
@@ -18,7 +18,11 @@ pub struct Rule {
     pub name: String,
     enabled: bool,
     pub severity: Severity,
-    pub pattern: IpPattern,
+    pub pattern: Pattern,
+    #[serde(default)]
+    pub group_by: GroupBy,
+    #[serde(default)]
+    pub source: Source,
     pub threshold: NonZeroUsize,
     pub window_seconds: Option<NonZeroU32>,
     pub action: Action,
@@ -28,11 +32,15 @@ pub struct Rule {
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     BlockIp,
+    Report,
+    ReviewSudo,
+    CheckSudoers,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
+    Info,
     Low,
     Medium,
     High,
@@ -58,6 +66,21 @@ pub fn parse_rules(source: &str, threshold: Option<NonZeroUsize>) -> Result<Vec<
         }
         if rule.name.trim().is_empty() || rule.name.chars().any(char::is_control) {
             return Err(format!("nombre de regla inválido: {}", rule.id));
+        }
+        if !rule.pattern.supports(rule.group_by, rule.source) {
+            return Err(format!(
+                "{}: falta la captura para agrupar por {:?}",
+                rule.id, rule.group_by
+            ));
+        }
+        if matches!(rule.action, Action::BlockIp) && rule.group_by != GroupBy::Ip {
+            return Err(format!("{}: block_ip requiere agrupar por IP", rule.id));
+        }
+        if matches!(rule.severity, Severity::Info) && !matches!(rule.action, Action::Report) {
+            return Err(format!(
+                "{}: los eventos informativos solo admiten report",
+                rule.id
+            ));
         }
         if let Some(value) = threshold {
             rule.threshold = value;
